@@ -4,26 +4,15 @@ let riseSprites=[], riseReady=false;
 const cleanRiseSources=["./assets/images/j-rise-01.png", "./assets/images/j-rise-02.png", "./assets/images/j-rise-03.png", "./assets/images/j-rise-04.png", "./assets/images/j-rise-05.png", "./assets/images/j-rise-06.png"];
 Promise.all(cleanRiseSources.map(src=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src;}))).then(frames=>{riseSprites=frames;riseReady=true;introStart=performance.now();});
 const STORY_ASSETS={"C":["./assets/images/story-sprite-01.png","./assets/images/story-sprite-02.png","./assets/images/story-sprite-03.png","./assets/images/story-sprite-04.png","./assets/images/story-sprite-05.png","./assets/images/story-sprite-06.png"],"V":["./assets/images/story-sprite-07.png","./assets/images/story-sprite-08.png","./assets/images/story-sprite-09.png","./assets/images/story-sprite-10.png","./assets/images/story-sprite-11.png","./assets/images/story-sprite-12.png"],"fx":["./assets/images/story-sprite-13.png","./assets/images/story-sprite-14.png","./assets/images/story-sprite-15.png","./assets/images/story-sprite-16.png","./assets/images/story-sprite-17.png","./assets/images/story-sprite-18.png"],"bubble":"./assets/images/story-sprite-19.png"};
-const MAP_SCALE=1.2,W=1024*MAP_SCALE,H=1536*MAP_SCALE,player={x:512*MAP_SCALE,y:1365*MAP_SCALE,dir:'south',target:null,walking:false,phase:0};let editing=false,mode='collision',draft=[],zones=[];let zoom=0.60,camX=0,camY=0;let normalZoom=0.60;let introStart=performance.now();let introDone=false;const introTotal=11200;function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;normalZoom=1.4375*Math.max(canvas.width/1024*1.4,canvas.height/1536*0.95);if(introDone)zoom=normalZoom}addEventListener('resize',resize);resize();try{zones=JSON.parse(localStorage.getItem('room_zones_v9')||'[]')}catch(e){};
-// The walkable region is a first-pass floor outline; adjust with the editor.
+const MAP_SCALE=1.2,W=1024*MAP_SCALE,H=1536*MAP_SCALE,player={x:512*MAP_SCALE,y:1365*MAP_SCALE,dir:'south',target:null,walking:false,phase:0};let zones=[];let zoom=0.60,camX=0,camY=0;let normalZoom=0.60;let introStart=performance.now();let introDone=false;const introTotal=11200;function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;normalZoom=1.4375*Math.max(canvas.width/1024*1.4,canvas.height/1536*0.95);if(introDone)zoom=normalZoom}addEventListener('resize',resize);resize();try{zones=JSON.parse(localStorage.getItem('room_zones_v9')||'[]')}catch(e){};
+// The walkable region follows the outline of the floor.
 const floorBase=[[320,1470],[320,1210],[370,1150],[370,650],[350,630],[300,590],[200,560],[95,495],[25,405],[25,240],[95,175],[200,130],[400,155],[620,155],[820,130],[930,175],[999,240],[999,405],[930,495],[820,560],[720,590],[670,630],[650,650],[650,1150],[704,1210],[704,1470]];
 const floor=floorBase.map(([x,y])=>[x*MAP_SCALE,y*MAP_SCALE]);
 function inside(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){let a=poly[i],b=poly[j];if(((a[1]>p.y)!==(b[1]>p.y))&&(p.x<(b[0]-a[0])*(p.y-a[1])/(b[1]-a[1])+a[0]))c=!c}return c}
 function allowed(x,y){return inside({x,y},floor)&&!zones.some(z=>z.type==='collision'&&inside({x,y},z.points))}
 function coords(ev){let r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(W,camX+(ev.clientX-r.left)*canvas.width/r.width/zoom)),y:Math.max(0,Math.min(H,camY+(ev.clientY-r.top)*canvas.height/r.height/zoom))}}
-canvas.addEventListener('pointerdown',e=>{if(dialog){advanceDialog();return}if(sceneBusy||parisActive||bistroActive||eiffelActive||apartmentActive||sceneState==='porto'||sceneState==='pisa'||sceneState==='catsHome'||sceneState==='florence')return;let p=coords(e);if(editing){draft.push([Math.round(p.x),Math.round(p.y)])}else if(introDone&&allowed(p.x,p.y)){player.target=p;player.walking=true}});
-const save=()=>{try{localStorage.setItem('room_zones_v9',JSON.stringify(zones))}catch(e){}};
-document.getElementById('edit').onclick=()=>{if(!introDone||sceneBusy||dialog)return;editing=!editing;draft=[];player.walking=false;document.getElementById('panel').classList.toggle('show',editing);document.getElementById('edit').classList.toggle('active',editing)};
+canvas.addEventListener('pointerdown',e=>{if(dialog){advanceDialog();return}if(sceneBusy||parisActive||bistroActive||eiffelActive||apartmentActive||sceneState==='porto'||sceneState==='pisa'||sceneState==='catsHome'||sceneState==='florence')return;let p=coords(e);if(introDone&&allowed(p.x,p.y)){player.target=p;player.walking=true}});
 document.getElementById('resetTarget').onclick=()=>{player.target=null;player.walking=false};
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;draft=[];document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b))});
-document.getElementById('finish').onclick=()=>{if(draft.length<3){alert('Servono almeno tre punti');return}zones.push({type:mode,depth:Number(document.getElementById('depth').value)||0,points:draft});draft=[];save()};
-document.getElementById('cancel').onclick=()=>draft=[];
-document.getElementById('undo').onclick=()=>{zones.pop();save()};
-document.getElementById('clear').onclick=()=>{if(confirm('Eliminare tutte le zone?')){zones=[];draft=[];save()}};
-document.getElementById('export').onclick=()=>{let blob=new Blob([JSON.stringify({version:1,zones},null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='room-of-memories-editor.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-document.getElementById('import').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!Array.isArray(data.zones))throw Error('Formato non valido');zones=data.zones;draft=[];save()}catch(err){alert(err.message)}e.target.value=''};
-function poly(points,fill,stroke){if(!points.length)return;ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke()}
 function drawPlayer(){if(!riseReady||!storyReady)return;const elapsed=introClock;if(!introDone){let idx=elapsed<2200?0:Math.min(riseSprites.length-1,Math.floor((elapsed-2200)/3000*riseSprites.length));let im=riseSprites[idx];if(elapsed>=5200&&player.dir!=='south'){const side=sprites[player.dir][0];if(side.complete&&side.naturalWidth)im=side;}if(im){let scale=80/(elapsed>=5200&&im!==riseSprites[idx]?im.height:riseSprites[riseSprites.length-1].height),h=im.height*scale,w=im.width*scale;ctx.imageSmoothingEnabled=false;ctx.drawImage(im,Math.round(player.x-w/2),Math.round(player.y-h),Math.round(w),Math.round(h))}return}if(!player.walking&&player.dir==='south'){let im=riseSprites[riseSprites.length-1];let h=80,w=im.width/im.height*h;ctx.imageSmoothingEnabled=false;ctx.drawImage(im,Math.round(player.x-w/2),Math.round(player.y-h),Math.round(w),Math.round(h));return}let frames=sprites[player.dir];let idx=player.walking?Math.floor(player.phase)%frames.length:0;let img=frames[idx];if(!img||!img.complete||!img.naturalWidth)return;let h=80,w=img.naturalWidth/img.naturalHeight*h;ctx.imageSmoothingEnabled=false;ctx.drawImage(img,Math.round(player.x-w/2),Math.round(player.y-h),Math.round(w),Math.round(h))}
 function overlay(z){ctx.save();ctx.beginPath();ctx.moveTo(...z.points[0]);for(let p of z.points.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.clip();ctx.drawImage(bg,0,0,W,H);ctx.restore()}
 
@@ -401,8 +390,6 @@ function ease(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 function returnToMirrors(now,phase='roomFade'){
  apartmentActive=false;
  introDone=true;
- editing=false;
- draft=[];
  sceneBusy=true;
  sceneState=phase;
  sceneTime=now;
@@ -415,11 +402,9 @@ function returnToMirrors(now,phase='roomFade'){
  Object.assign(cats.V,{x:576*MAP_SCALE,y:348*MAP_SCALE,dir:'south',visible:true});
  activeMirror=secondMirror;
  mirrorLit=false;
- document.getElementById('panel').classList.remove('show');
- document.getElementById('edit').classList.remove('active');
 }
 
-function updateStory(now){if(!introDone||!storyReady||editing)return;
+function updateStory(now){if(!introDone||!storyReady)return;
  if(sceneState==='roomFade'&&now-sceneTime>=4600){
   sceneState='roomReflection';
   say(returnToMirrorsDialogue,()=>{
@@ -524,7 +509,6 @@ function updateStory(now){if(!introDone||!storyReady||editing)return;
   sceneBusy=true;
   sceneState='fifthWhiteout';
   whiteStart=now;
-  document.getElementById('mirrorTests').style.display='none';
  }
  const fourthReady=sceneState==='fourthMirrorReady';
  if((fourthReady?canStartSupplies():sceneState==='thirdMirrorReady'&&canStartKoreaRoom())&&
@@ -2460,7 +2444,6 @@ const memorySaveKey='room_of_memories_completed';
 const legacyMemorySaveKey='room_of_memories_checkpoint';
 let homeActive=true;
 let entryTransition=null;
-let testRun=false;
 let savedMirrors=readCompletedMirrors();
 
 function readCompletedMirrors(){
@@ -2476,7 +2459,7 @@ function readCompletedMirrors(){
 }
 
 function saveCompletedMirrors(completed){
- if(testRun||completed<=savedMirrors)return;
+ if(completed<=savedMirrors)return;
  try{
   localStorage.setItem(memorySaveKey,String(completed));
   savedMirrors=completed;
@@ -2488,7 +2471,7 @@ function saveCompletedMirrors(completed){
 function canContinue(){
  if(!savedMirrors)return false;
  if(savedMirrors===mirrorGlass.length)return Boolean(endingCard.naturalWidth);
- return Boolean(canTestMirrorRoom()&&storyReady);
+ return Boolean(riseReady&&bg.complete&&bg.naturalWidth&&storyReady);
 }
 
 function beginHomeExit(revealDuration,onEnter){
@@ -2532,80 +2515,15 @@ homeContinue.onclick=()=>{
    sceneState='endingBlack';
    sceneTime=now;
    sceneBusy=true;
-   document.getElementById('mirrorTests').style.display='none';
   }else{
    returnToMirrors(now,mirrorReturnPhases[savedMirrors]);
   }
  });
 };
 
-const testSecondMirrorButton=document.getElementById('testSecondMirror');
-const testThirdMirrorButton=document.getElementById('testThirdMirror');
-const testFourthMirrorButton=document.getElementById('testFourthMirror');
-const testFifthMirrorButton=document.getElementById('testFifthMirror');
 function canStartEiffel(){
  return storyReady&&riseReady&&sprites.west[0].naturalWidth&&eiffelMap.complete&&eiffelMap.naturalWidth;
 }
-function canTestMirrorRoom(){
- return riseReady&&bg.complete&&bg.naturalWidth;
-}
-function canTestSecondMirror(){
- return canTestMirrorRoom()&&canStartPorto();
-}
-function canTestThirdMirror(){
- return canTestMirrorRoom()&&canStartKoreaRoom();
-}
-function canTestFourthMirror(){
- return canTestMirrorRoom()&&canStartSupplies();
-}
-function canTestFifthMirror(){
- return canTestMirrorRoom()&&storyReady&&sprites.north[0].naturalWidth;
-}
-function startMirrorTest(phase,completedCount){
- testRun=true;
- dialog=null;
- parisActive=false;
- bistroActive=false;
- eiffelActive=false;
- returnToMirrors(performance.now(),phase);
- completedMirrors=completedCount;
- document.getElementById('toolbar').style.display='none';
- document.getElementById('help').style.display='none';
-}
-testSecondMirrorButton.onclick=()=>{
- if(canTestSecondMirror())startMirrorTest('mirrorPan',1);
-};
-testThirdMirrorButton.onclick=()=>{
- if(!canTestThirdMirror())return;
- startMirrorTest('thirdMirrorReady',2);
- activeMirror=thirdMirror;
- mirrorLit=true;
- sceneBusy=false;
- Object.assign(player,{x:663*MAP_SCALE,y:253*MAP_SCALE,dir:'east'});
- Object.assign(cats.C,{x:616*MAP_SCALE,y:280*MAP_SCALE,dir:'south'});
- Object.assign(cats.V,{x:570*MAP_SCALE,y:279*MAP_SCALE,dir:'south'});
-};
-
-testFourthMirrorButton.onclick=()=>{
- if(!canTestFourthMirror())return;
- startMirrorTest('fourthMirrorReady',3);
- activeMirror=fourthMirror;
- mirrorLit=true;
- sceneBusy=false;
- Object.assign(player,{x:834*MAP_SCALE,y:293*MAP_SCALE,dir:'east'});
- Object.assign(cats.C,{x:787*MAP_SCALE,y:320*MAP_SCALE,dir:'south'});
- Object.assign(cats.V,{x:741*MAP_SCALE,y:319*MAP_SCALE,dir:'south'});
-};
-
-testFifthMirrorButton.onclick=()=>{
- if(!canTestFifthMirror())return;
- startMirrorTest('finalMirrorReady',4);
- activeMirror=finalMirror;
- mirrorLit=true;
- sceneBusy=false;
- Object.assign(player,{y:396*MAP_SCALE,dir:'north'});
-};
-
 let last=performance.now();function tick(now){const seconds=(now-last)/1000;let dt=Math.min(seconds,.05);last=now;
 updateHomeExit(now);
 updateRoomMusic(seconds);
@@ -2614,10 +2532,6 @@ if(homeActive){
  requestAnimationFrame(tick);
  return;
 }
-if(testSecondMirrorButton.disabled&&canTestSecondMirror())testSecondMirrorButton.disabled=false;
-if(testThirdMirrorButton.disabled&&canTestThirdMirror())testThirdMirrorButton.disabled=false;
-if(testFourthMirrorButton.disabled&&canTestFourthMirror())testFourthMirrorButton.disabled=false;
-if(testFifthMirrorButton.disabled&&canTestFifthMirror())testFifthMirrorButton.disabled=false;
 if(sceneState==='secondWhiteout'&&now-whiteStart>=5000&&canStartPorto()){
  sceneState='porto';
  memorySet('fade',now);
@@ -2694,7 +2608,7 @@ if(apartmentActive){apartmentDraw(now);requestAnimationFrame(tick);return}
 if(eiffelActive){eiffelDraw(now);requestAnimationFrame(tick);return}
 if(bistroActive){bistroDraw(now);requestAnimationFrame(tick);return}
 if(parisActive){parisDraw(now);requestAnimationFrame(tick);return}
-if(introDone&&!sceneBusy&&!dialog&&!editing&&player.walking&&player.target){
+if(introDone&&!sceneBusy&&!dialog&&player.walking&&player.target){
   const t=player.target, step=190*dt, eps=0.5;
   // Movimento JRPG a quattro direzioni: prima verticale, poi orizzontale.
   let axis=Math.abs(t.y-player.y)>eps?'y':(Math.abs(t.x-player.x)>eps?'x':null);
@@ -2718,8 +2632,7 @@ camX=Math.max(0,Math.min(Math.max(0,W-canvas.width/zoom),focusX-canvas.width/zoo
 if(mirrorLit){const light=activeMirror===finalMirror&&sceneState==='mirrorHold'?ease((now-sceneTime)/finalMirrorTiming.glow):1;ctx.save();ctx.globalAlpha=light;ctx.globalCompositeOperation='screen';const pulse=.65+.2*Math.sin(now/450);ctx.translate(activeMirror.x,activeMirror.y);ctx.scale(.58,1);const g=ctx.createRadialGradient(0,0,3,0,0,90);g.addColorStop(0,'rgba(255,253,224,'+pulse+')');g.addColorStop(.5,'rgba(255,211,100,.32)');g.addColorStop(1,'rgba(255,211,100,0)');ctx.fillStyle=g;ctx.fillRect(-90,-90,180,180);ctx.restore();ctx.save();for(let i=0;i<8;i++){const a=now/1700+i*Math.PI/4,r=28+9*Math.sin(now/700+i);const x=activeMirror.x+Math.cos(a)*r,y=activeMirror.y+Math.sin(a)*r*1.6;ctx.globalAlpha=light*(.35+.45*Math.pow(Math.sin(now/500+i),2));ctx.fillStyle='#fff4b5';ctx.fillRect(x-1.5,y-5,3,10);ctx.fillRect(x-5,y-1.5,10,3)}ctx.restore();}
 // Draw behind-player overlays before the sprite, foreground overlays after it.
 zones.filter(z=>z.type==='depth'&&z.depth<=0).forEach(overlay);drawActors(now);zones.filter(z=>z.type==='depth'&&z.depth>0).forEach(overlay);
-if(editing){poly(floor,'#a4e8ff13','#91d6ff77');zones.forEach((z,i)=>{poly(z.points,z.type==='collision'?'#ff365044':'#3488ff33',z.type==='collision'?'#ff456e':'#6bb8ff');ctx.fillStyle='#fff';ctx.font='20px system-ui';ctx.fillText((i+1)+': '+(z.type==='collision'?'C':'P'+z.depth),z.points[0][0]+5,z.points[0][1]-7)});if(draft.length){ctx.strokeStyle='#ffff88';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(...draft[0]);for(let p of draft.slice(1))ctx.lineTo(...p);ctx.stroke();for(let p of draft){ctx.fillStyle='#ffff88';ctx.beginPath();ctx.arc(...p,6,0,Math.PI*2);ctx.fill()}}}
-document.getElementById('help').style.display=introDone&&!sceneBusy&&!dialog&&!editing?'block':'none';drawDialogue(now);if(sceneState==='whiteout'||sceneState==='secondWhiteout'||sceneState==='thirdWhiteout'||sceneState==='fourthWhiteout'||sceneState==='fifthWhiteout'){
+document.getElementById('help').style.display=introDone&&!sceneBusy&&!dialog?'block':'none';drawDialogue(now);if(sceneState==='whiteout'||sceneState==='secondWhiteout'||sceneState==='thirdWhiteout'||sceneState==='fourthWhiteout'||sceneState==='fifthWhiteout'){
   drawWhiteout(now-whiteStart,(activeMirror.x-camX)*zoom,(activeMirror.y-camY)*zoom);
   if(now-whiteStart>=4000)document.getElementById('toolbar').style.display='none';
  }
